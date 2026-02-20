@@ -1,5 +1,5 @@
-import Review from "../models/review.model.js";
-import Swap from "../models/swap.model.js";
+import Review from "./review.model.js";
+import Swap from "../swap/swap.model.js";
 
 // @desc    Create a Review
 export const createReview = async (req, res) => {

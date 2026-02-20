@@ -1,27 +1,43 @@
 import express from "express";
 import { 
   registerUser, 
-  matchUsers, 
+  loginUser,
   getUserProfile, 
   updateProfile 
-} from "./user.controller.js"; // Local import within the module
-import { protect } from "../../middlewares/auth.middleware.js"; // Back two levels to middlewares
-import { validateRegistration } from "../../middlewares/validation.middleware.js"; // Back two levels
+} from "./user.controller.js";
+import { protect } from "../../middlewares/auth.middleware.js";
+import { validateRegistration } from "../../middlewares/validation.middleware.js";
+import { upload } from "../../middlewares/upload.middleware.js";
 
 const router = express.Router();
 
 /**
  * --- PUBLIC ROUTES ---
  */
-// Validation happens before the controller logic
-router.post("/register", validateRegistration, registerUser);
+
+// Added upload.single("avatar") here so users can sign up with a photo
+router.post(
+  "/register", 
+  upload.single("avatar"), 
+  validateRegistration, 
+  registerUser
+);
+
+router.post("/login", loginUser);
 
 /**
  * --- PROTECTED ROUTES ---
- * The 'protect' middleware verifies the JWT and populates req.user
  */
-router.get("/matches", protect, matchUsers);
 router.get("/profile", protect, getUserProfile);
-router.put("/profile", protect, updateProfile);
+
+/**
+ * @desc Update profile with optional avatar upload
+ */
+router.put(
+  "/profile", 
+  protect, 
+  upload.single("avatar"), 
+  updateProfile
+);
 
 export default router;

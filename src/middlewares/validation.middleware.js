@@ -1,48 +1,69 @@
 import Joi from 'joi';
 
-// Helper function to validate schema
+/**
+ * Higher-order function to validate request body against a Joi schema.
+ * Configured to handle multipart/form-data quirks.
+ */
 const validate = (schema) => (req, res, next) => {
-  const { error } = schema.validate(req.body, { abortEarly: false }); // abortEarly: false shows all errors at once
+  // abortEarly: false - returns all errors found, not just the first one
+  // allowUnknown: true - ignores fields like 'avatar' that Multer might leave in the body
+  const { error } = schema.validate(req.body, { 
+    abortEarly: false, 
+    allowUnknown: true 
+  }); 
   
   if (error) {
     const errorMessage = error.details.map((detail) => detail.message).join(', ');
-    return res.status(400).json({ message: errorMessage });
+    return res.status(400).json({ 
+      status: "error",
+      message: errorMessage 
+    });
   }
   next();
 };
 
 // --- SCHEMAS ---
 
-// Registration Schema
+/**
+ * Validates registration data.
+ * Note: teachingSkills and learningSkills are allowed as Strings to support Postman form-data.
+ */
 export const validateRegistration = validate(
   Joi.object({
     name: Joi.string().min(2).max(50).required().trim(),
     email: Joi.string().email().required().lowercase(),
-    password: Joi.string().min(8).required()
-      .pattern(new RegExp('^[a-zA-Z0-9]{3,30}$'))
-      .messages({
-        'string.pattern.base': 'Password must be alphanumeric and between 3-30 characters'
-      }),
+    password: Joi.string().min(8).required(),
     lat: Joi.number().min(-90).max(90).required(),
     lng: Joi.number().min(-180).max(180).required(),
-    teachingSkills: Joi.array().items(
-      Joi.object({
-        skillId: Joi.number().required(),
-        name: Joi.string().required(),
-        level: Joi.string().valid('Beginner', 'Intermediate', 'Expert')
-      })
-    ),
-    learningSkills: Joi.array().items(
-      Joi.object({
-        skillId: Joi.number().required(),
-        name: Joi.string().required(),
-        level: Joi.string().valid('Beginner', 'Intermediate', 'Expert')
-      })
-    )
+
+    // Accepts either a real array (JSON) or a stringified array (form-data)
+    teachingSkills: Joi.alternatives().try(
+      Joi.array().items(
+        Joi.object({
+          skillId: Joi.number().required(),
+          name: Joi.string().required(),
+          level: Joi.string().valid('Beginner', 'Intermediate', 'Expert')
+        })
+      ),
+      Joi.string()
+    ).required(),
+
+    learningSkills: Joi.alternatives().try(
+      Joi.array().items(
+        Joi.object({
+          skillId: Joi.number().required(),
+          name: Joi.string().required(),
+          level: Joi.string().valid('Beginner', 'Intermediate', 'Expert')
+        })
+      ),
+      Joi.string()
+    ).required(),
   })
 );
 
-// Login Schema
+/**
+ * Validates login credentials.
+ */
 export const validateLogin = validate(
   Joi.object({
     email: Joi.string().email().required(),
@@ -50,12 +71,14 @@ export const validateLogin = validate(
   })
 );
 
-// Swap Request Schema
+/**
+ * Validates a swap request between two users.
+ */
 export const validateSwapRequest = validate(
   Joi.object({
-    receiverId: Joi.string().hex().length(24).required(), // Validates MongoDB ObjectId
+    receiverId: Joi.string().hex().length(24).required(), // MongoDB ObjectId check
     skillWanted: Joi.number().required(),
     skillOffered: Joi.number().required(),
-    message: Joi.string().max(500)
+    message: Joi.string().max(500).allow('', null)
   })
 );

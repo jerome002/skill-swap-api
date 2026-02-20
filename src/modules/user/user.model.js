@@ -21,29 +21,37 @@ const UserSchema = new mongoose.Schema(
       lowercase: true,
       match: [/^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/, 'Please fill a valid email address']
     },
-    password: { type: String, required: true, select: false }, // 'select: false' hides password by default in queries
+    password: { type: String, required: true, select: false },
     
-    // --- Performance & Trust Fields (Denormalized) ---
+    // --- NEW: Cloudinary Profile Image ---
+    profileImage: { 
+      type: String, 
+      default: "https://res.cloudinary.com/demo/image/upload/v1312461204/sample.jpg" 
+    },
+
+    // --- Performance & Trust Fields ---
     ratingAverage: { 
       type: Number, 
       default: 0,
       min: [0, 'Rating must be above 0'],
       max: [5, 'Rating must be below 5'],
-      set: val => Math.round(val * 10) / 10 // Rounds 4.666 to 4.7
+      set: val => Math.round(val * 10) / 10 
     },
     totalReviews: { type: Number, default: 0 },
-    trustScore: { type: Number, default: 0 }, // Can be calculated based on verified certificates + ratings
+    trustScore: { type: Number, default: 0 }, 
     
     // --- Geospatial Indexing ---
     location: {
       type: { type: String, default: "Point", enum: ["Point"] },
-      coordinates: { type: [Number], index: "2dsphere" } // [longitude, latitude]
+      coordinates: { 
+        type: [Number], 
+        required: true // Ensure location is always provided for the AI matcher
+      }
     },
     
     teachingSkills: [SkillSchema],
     learningSkills: [SkillSchema],
     
-    // --- Administrative State ---
     isVerified: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true }
   },
@@ -54,30 +62,29 @@ const UserSchema = new mongoose.Schema(
   }
 );
 
-// --- ARCHITECTURAL LOGIC ---
+// Add the 2dsphere index explicitly for the location field
+UserSchema.index({ location: "2dsphere" });
 
-// 1. Skill Overlap Guard: Ensures data integrity before saving
+// 1. Skill Overlap Guard
 UserSchema.pre("save", function (next) {
   if (!this.isModified("teachingSkills") && !this.isModified("learningSkills")) return next();
   
   const teachingIds = this.teachingSkills.map((s) => s.skillId);
-  const overlap = this.learningSkills.some((s) =>
-    teachingIds.includes(s.skillId)
-  );
+  const overlap = this.learningSkills.some((s) => teachingIds.includes(s.skillId));
   
-  if (overlap) return next(new Error("Logic Error: You cannot teach and learn the same skill ID."));
+  if (overlap) return next(new Error("Logic Error: You cannot teach and learn the same skill."));
   next();
 });
 
-// 2. Security Hook: Automatic password hashing
+// 2. Security Hook (Corrected Salt Logic)
 UserSchema.pre("save", async function (next) {
   if (!this.isModified("password")) return next();
-  const salt = await bcrypt.env.SALT_WORK_FACTOR || await bcrypt.genSalt(10);
+  const salt = await bcrypt.genSalt(10); // Standard 10 rounds
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
-// 3. Helper Method: Verify password during login
+// 3. Helper Method
 UserSchema.methods.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
